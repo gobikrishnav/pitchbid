@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, FastForward, Gavel, Pause, Play } from 'lucide-react';
+import { Bot, FastForward, Gavel, MessageSquare, Pause, Play, Send, X } from 'lucide-react';
 import { ChalkPitch } from './FormationSelectView.jsx';
 import { sfx } from '../utils/sound.js';
 
@@ -41,12 +41,15 @@ export default function AuctionView({
   onPass,
   onTogglePause,
   onSkipLot,
+  onSendChat,
   onLeave
 }) {
   const me = room.managers.find((m) => m.id === myId);
   const lot = room.currentLot;
   const [totalInput, setTotalInput] = useState('');
   const [revealKey, setRevealKey] = useState('');
+  const [showChat, setShowChat] = useState(false);
+  const [chatInput, setChatInput] = useState('');
   const prevBidRef = useRef(0);
   const prevSoldRef = useRef(false);
 
@@ -55,7 +58,8 @@ export default function AuctionView({
   const eligible = Boolean(lot && me && lot.eligibleIds.includes(me.id));
   const isLeading = Boolean(lot && me && lot.highestBidderId === me.id);
   const hasPassed = Boolean(lot && me && lot.passedIds.includes(me.id));
-  const isBlind = room.settings.mode === 'blind' && !lot?.revealed;
+  const showOvr = Boolean(lot && (room.settings.mode === 'rated' || lot.revealed) && lot.player?.ovr !== null);
+  const leadingMgr = room.managers.find((m) => m.id === lot?.highestBidderId) || null;
   const labelInfo = POS_LABEL[lot?.pos] || { pill: 'AUCTION LIVE', sub: '' };
 
   const rivalMax = Math.max(
@@ -154,7 +158,7 @@ export default function AuctionView({
                     {m.id === myId && <span className="pill" style={{ padding: '1px 4px', fontSize: '0.54rem' }}>YOU</span>}
                   </div>
                   <div className="tabular" style={{ fontSize: '0.7rem', color: passed ? '#f87171' : 'var(--text-muted)', marginTop: 2 }}>
-                    {leading ? 'Leading' : passed ? 'Out' : 'Active'} · ${m.budget} left
+                    ${m.lastBid || 0} last bid · ${m.budget} left
                   </div>
                 </div>
               </div>
@@ -251,11 +255,17 @@ export default function AuctionView({
                   <div style={{ width: `${lot?.sold ? 100 : pct}%`, background: timeLeft <= 3 && !lot?.sold ? '#ef4444' : '#eb7a1c' }} />
                 </div>
 
-                {/* EXACT Minimal Auction Card (Name, Role/Alt, Country, Club, $Bid, Pool ONLY) */}
+                {/* EXACT Minimal Auction Card (matching Manuel Akanji screenshot!) */}
                 {lot && (
                   <div
                     key={lot.sold ? revealKey : lot.player.id}
                     className={`lot-split-card ${lot.sold ? 'card-reveal-pop' : ''}`}
+                    style={{
+                      borderColor: lot.currentBid > 0 || lot.sold ? '#eb7a1c' : '#3f3f46',
+                      background: lot.currentBid > 0 || lot.sold
+                        ? 'linear-gradient(135deg, #2b180b 0%, #17120e 58%, #21150c 100%)'
+                        : undefined
+                    }}
                   >
                     <div className="lot-split-photo">
                       <img src={lot.player.photo} alt={lot.player.name} decoding="async" />
@@ -263,8 +273,15 @@ export default function AuctionView({
                     <div className="lot-split-info">
                       <div>
                         <div className="lot-split-name">{lot.player.name}</div>
-                        <div className="lot-split-role">
-                          {[lot.player.role || lot.player.pos, ...(lot.player.altRoles || []).slice(0, 1)].join(' / ')}
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
+                          <span className="lot-split-role" style={{ marginTop: 0 }}>
+                            {[lot.player.role || lot.player.pos, ...(lot.player.altRoles || []).slice(0, 1)].join(' / ')}
+                          </span>
+                          {showOvr && (
+                            <span className="lot-split-role tabular" style={{ marginTop: 0, borderColor: '#f4f4f6', color: '#ffffff' }}>
+                              {lot.player.ovr}
+                            </span>
+                          )}
                         </div>
                         <div style={{ fontSize: '0.82rem', color: '#e4e4e7', marginTop: 11 }}>
                           {COUNTRY_NAMES[lot.player.nation] || lot.player.nation}
@@ -276,7 +293,7 @@ export default function AuctionView({
                       </div>
 
                       <div>
-                        <div className="lot-split-price" style={{ color: lot.currentBid > 0 || lot.sold ? '#ffffff' : '#8e8e95' }}>
+                        <div className="lot-split-price" style={{ color: lot.currentBid > 0 || lot.sold ? '#eb7a1c' : '#8e8e95' }}>
                           ${lot.sold ? lot.soldPrice : lot.currentBid}
                         </div>
                         <div style={{ fontSize: '0.78rem', color: '#d4d4d8', marginTop: 2 }}>
@@ -286,6 +303,21 @@ export default function AuctionView({
                         <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#f4f4f6' }}>
                           {POOL_LABELS[room.settings.pool] || 'Global'}
                         </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* LEADING BID Banner Right Under Card (exact Manuel Akanji screenshot!) */}
+                {lot && leadingMgr && !lot.sold && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 12 }}>
+                    <div className="mgr-avatar" style={{ width: 38, height: 38, borderRadius: '50%', borderColor: leadingMgr.color || '#eb7a1c' }}>
+                      {leadingMgr.isBot ? <Bot size={16} color={leadingMgr.color || '#eb7a1c'} /> : leadingMgr.name.slice(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                      <div className="eyebrow" style={{ fontSize: '0.62rem' }}>Leading bid</div>
+                      <div className="tabular" style={{ fontWeight: 800, fontSize: '1.02rem', color: '#ffffff' }}>
+                        {leadingMgr.name} · ${lot.currentBid}
                       </div>
                     </div>
                   </div>
@@ -457,6 +489,54 @@ export default function AuctionView({
           <button className="btn btn-leave" style={{ width: '100%' }} onClick={onLeave}>
             Leave match
           </button>
+
+          {/* Show Chat Button + Pop-Open Room Chat Drawer */}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ width: '100%', justifyContent: 'center', borderColor: showChat ? '#eb7a1c' : undefined }}
+            onClick={() => setShowChat((v) => !v)}
+          >
+            <MessageSquare size={15} color="#eb7a1c" /> {showChat ? 'Hide chat' : `Show chat (${room.chat?.length || 0})`}
+          </button>
+
+          {showChat && (
+            <div className="panel-soft" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 700 }}>Room Chat</span>
+                <button type="button" onClick={() => setShowChat(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                  <X size={14} />
+                </button>
+              </div>
+              <div style={{ maxHeight: 150, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {(!room.chat || room.chat.length === 0) ? (
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>Say hi to other managers…</div>
+                ) : room.chat.map((c) => (
+                  <div key={c.id} style={{ fontSize: '0.74rem', lineHeight: 1.35 }}>
+                    <strong style={{ color: c.color }}>{c.sender}:</strong> <span style={{ color: '#e4e4e7' }}>{c.text}</span>
+                  </div>
+                ))}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!chatInput.trim()) return;
+                  onSendChat?.(chatInput.trim());
+                  setChatInput('');
+                }}
+                style={{ display: 'flex', gap: 6 }}
+              >
+                <input
+                  className="input"
+                  style={{ padding: '6px 9px', fontSize: '0.78rem' }}
+                  placeholder="Message…"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary btn-sm"><Send size={12} /></button>
+              </form>
+            </div>
+          )}
         </div>
       </div>
     </div>

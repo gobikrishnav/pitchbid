@@ -129,6 +129,7 @@ export class RoomManager {
       mentality: 'balanced',
       style: 'tiki-taka',
       budget: sanitizeSettings(settings).budget,
+      lastBid: 0,
       squad: [],
       lineup: [],
       ready: false
@@ -145,6 +146,7 @@ export class RoomManager {
       paused: false,
       feed: [],
       topPurchases: [],
+      chat: [],
       formationTimeLeft: 120,
       tacticsTimeLeft: 120,
       reviewTimeLeft: 40,
@@ -200,6 +202,7 @@ export class RoomManager {
       mentality: 'balanced',
       style: 'tiki-taka',
       budget: room.settings.budget,
+      lastBid: 0,
       squad: [],
       lineup: [],
       ready: false
@@ -229,6 +232,7 @@ export class RoomManager {
       mentality: profile.mentality,
       style: profile.style,
       budget: room.settings.budget,
+      lastBid: 0,
       squad: [],
       lineup: [],
       ready: true
@@ -296,6 +300,7 @@ export class RoomManager {
     room.topPurchases = [];
     for (const m of room.managers) {
       m.budget = room.settings.budget;
+      m.lastBid = 0;
       m.squad = [];
       m.lineup = [];
       m.ready = m.isBot;
@@ -384,6 +389,7 @@ export class RoomManager {
       revealed: room.settings.mode === 'rated'
     };
     room.currentLot = lot;
+    for (const m of room.managers) m.lastBid = 0;
     room.updatedAt = Date.now();
 
     // If only 1 manager still needs this position, award it immediately (no wasted bidding timer!)
@@ -429,6 +435,7 @@ export class RoomManager {
     lot.currentBid = bid;
     lot.highestBidderId = manager.id;
     lot.highestBidderName = manager.name;
+    manager.lastBid = bid;
     lot.passedIds = lot.passedIds.filter((id) => id !== manager.id);
     lot.timeLeft = room.settings.timerSec;
     room.updatedAt = Date.now();
@@ -483,7 +490,7 @@ export class RoomManager {
     );
     if (!botCandidates.length) return;
 
-    const delay = 1100 + Math.floor(Math.random() * 2100);
+    const delay = Math.min(Math.max(700, (room.settings.timerSec || 10) * 240), 850 + Math.floor(Math.random() * 1450));
     room.botTimer = setTimeout(() => {
       if (room.phase !== 'auction' || room.paused || !room.currentLot || room.currentLot !== lot || lot.sold) return;
       // Pick one interested bot
@@ -514,30 +521,53 @@ export class RoomManager {
   }
 
   computeBotValuation(room, bot, player) {
-    const budget = room.settings.budget;
+    const startBudget = room.settings.budget;
     const remSlots = remainingSlotsTotal(bot);
-    const avgPerSlot = bot.budget / Math.max(1, remSlots);
+    const maxSafe = maxAllowedBid(bot);
+    if (remSlots <= 0 || maxSafe <= 0) return 0;
 
-    // In Blind mode bots rely on noisy intuition rather than exact OVR
-    const perceivedOvr = room.settings.mode === 'blind'
-      ? player.ovr + (Math.random() * 10 - 5)
+    // Role/position synergy check for bot squad needs
+    const quota = getQuota(bot);
+    const counts = countByPos(bot.squad);
+    const posNeed = (quota[player.pos] || 1) - (counts[player.pos] || 0);
+    const scarcityBonus = posNeed === 1 ? 1.14 : posNeed >= 3 ? 0.96 : 1.02;
+
+    // Smart Footbauction-style valuation calibrated to player OVR, remaining slots & budget pace
+    const ovr = room.settings.mode === 'blind'
+      ? player.ovr + (Math.random() * 5 - 2.5) // realistic scouting intuition without x-ray
       : player.ovr;
 
-    let mult = 1.0;
-    if (perceivedOvr >= 95) mult = 2.0;
-    else if (perceivedOvr >= 92) mult = 1.65;
-    else if (perceivedOvr >= 89) mult = 1.38;
-    else if (perceivedOvr >= 86) mult = 1.12;
-    else if (perceivedOvr >= 83) mult = 0.85;
-    else mult = 0.55;
+    // Tiered share of total starting budget scaled cleanly against average budget per remaining slot
+    let tierMult = 0.65;
+    if (ovr >= 95) tierMult = 2.65;
+    else if (ovr >= 92) tierMult = 2.15;
+    else if (ovr >= 89) tierMult = 1.65;
+    else if (ovr >= 86) tierMult = 1.25;
+    else if (ovr >= 83) tierMult = 0.9;
+    else tierMult = 0.55;
 
-    if (bot.personality === 'big-spender' && perceivedOvr >= 90) mult *= 1.25;
-    if (bot.personality === 'value') mult *= 0.88;
-    if (bot.personality === 'scout' && (player.attrs.pac >= 90 || player.attrs.vis >= 90)) mult *= 1.15;
+    if (bot.personality === 'big-spender' && ovr >= 89) tierMult *= 1.22;
+    if (bot.personality === 'value') tierMult *= 0.84;
+    if (bot.personality === 'scout' && (player.attrs.pac >= 90 || player.attrs.vis >= 90)) tierMult *= 1.14;
+    if (bot.personality === 'tactician' && (player.attrs.pas >= 88 || player.attrs.def >= 88)) tierMult *= 1.14;
 
-    // Last slot in position adds slight urgency
-    const target = Math.max(1, Math.round(avgPerSlot * mult * (0.85 + Math.random() * 0.25)));
-    return Math.min(maxAllowedBid(bot), Math.max(1, Math.min(Math.round(budget * 0.42), target)));
+    const avgBudgetLeft = bot.budget / Math.max(1, remSlots);
+    const expectedRemainingBudget = (startBudget / 11) * remSlots;
+    const paceFactor = Math.max(0.65, Math.min(1.45, bot.budget / Math.max(1, expectedRemainingBudget)));
+
+    const rawTarget = Math.round(avgBudgetLeft * tierMult * paceFactor * scarcityBonus * (0.9 + Math.random() * 0.2));
+    return Math.min(maxSafe, Math.max(1, Math.min(Math.round(bot.budget * 0.5), rawTarget)));
+  }
+
+  addChatMessage(room, manager, text) {
+    const clean = String(text || '').trim().slice(0, 180);
+    if (!clean) return;
+    room.chat = [
+      ...(room.chat || []),
+      { id: Math.random().toString(36).slice(2, 8), sender: manager.name, color: manager.color, text: clean, ts: Date.now() }
+    ].slice(-40);
+    room.updatedAt = Date.now();
+    this.broadcast(room);
   }
 
   finalizeLot(room, quickAuto = false) {
@@ -680,8 +710,6 @@ export class RoomManager {
     let effectiveFormat = room.settings.format;
     if (effectiveFormat === 'auto') {
       effectiveFormat = room.settings.leagueRounds === 2 ? 'double' : 'league-ko';
-    } else if (effectiveFormat === 'league-final') {
-      effectiveFormat = 'league-ko';
     }
     room.tournament = runTournament(room.managers, effectiveFormat);
     room.phase = 'results';
@@ -748,6 +776,7 @@ export class RoomManager {
       tacticsTimeLeft: room.tacticsTimeLeft,
       reviewTimeLeft: room.reviewTimeLeft,
       topPurchases: room.topPurchases || [],
+      chat: room.chat || [],
       feed: room.feed.slice(0, 18),
       currentLot,
       managers: room.managers.map((m) => {
@@ -768,13 +797,14 @@ export class RoomManager {
           mentality: m.mentality,
           style: m.style,
           budget: m.budget,
+          lastBid: m.lastBid || 0,
           maxBid: maxAllowedBid(m),
           counts,
           quota,
           ready: m.ready,
           squad: m.squad.map((pl) => redactPlayer(pl, room.phase !== 'auction' || room.settings.revealOveralls)),
           lineup: m.lineup,
-          analysis: analysis && (!hideRatings && (room.settings.revealOveralls || room.phase === 'results'))
+          analysis: analysis && (!hideRatings && (room.settings.mode === 'rated' || room.settings.revealOveralls || room.phase === 'review' || room.phase === 'results'))
             ? {
                 overall: analysis.overall,
                 gk: analysis.gk,

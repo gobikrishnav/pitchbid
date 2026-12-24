@@ -1,10 +1,57 @@
 import React, { useMemo, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Sparkles } from 'lucide-react';
 
 const FORMATION_ORDER = [
   '4-3-3', '5-3-2', '5-4-1', '4-4-2', '4-2-4',
   '4-3-2-1', '4-2-3-1', '4-1-2-1-2', '3-5-2', '3-4-3'
 ];
+
+function slotFitColor(pl, slot, selected) {
+  if (selected) return '#eb7a1c';
+  if (!pl || !slot) return '#e4e4e7';
+  if (pl.role === slot.role) return '#22c55e';
+  if (pl.altRoles?.includes(slot.role)) return '#22c55e';
+  if (pl.pos === slot.pos) return '#e4e4e7';
+  if (pl.pos === 'GK' || slot.pos === 'GK') return '#ef4444';
+  return '#f59e0b';
+}
+
+function fitText(pl, slot) {
+  if (!pl || !slot) return '';
+  if (pl.role === slot.role) return 'Perfect fit';
+  if (pl.altRoles?.includes(slot.role)) return 'Natural role';
+  if (pl.pos === slot.pos) return 'Good sector fit';
+  if (pl.pos === 'GK' || slot.pos === 'GK') return 'Wrong GK slot';
+  return 'Out of position';
+}
+
+function computeBestLineup(squad = [], slots = []) {
+  const remaining = [...squad];
+  const out = new Array(11).fill(null);
+  const prio = { GK: 0, DEF: 1, FWD: 2, MID: 3 };
+  const ordered = slots.map((s, idx) => ({ s, idx })).sort((a, b) => prio[a.s.pos] - prio[b.s.pos]);
+  for (const { s, idx } of ordered) {
+    let bestI = -1;
+    let bestScore = -1;
+    for (let i = 0; i < remaining.length; i++) {
+      const p = remaining[i];
+      if (!p) continue;
+      let fit = 0.54;
+      if (p.role === s.role) fit = 1.0;
+      else if (p.altRoles?.includes(s.role)) fit = 0.94;
+      else if (p.pos === s.pos) fit = 0.87;
+      else if (p.pos !== 'GK' && s.pos !== 'GK') fit = 0.72;
+      else fit = 0.36;
+      const sc = fit * 100 + (p.ovr || 75) * 0.2;
+      if (sc > bestScore) { bestScore = sc; bestI = i; }
+    }
+    if (bestI >= 0) {
+      out[idx] = remaining[bestI].id;
+      remaining[bestI] = null;
+    }
+  }
+  return out;
+}
 
 export default function TacticsView({
   room,
@@ -124,7 +171,18 @@ export default function TacticsView({
 
         {/* CENTER: Interactive Chalkboard Pitch */}
         <div>
-          <div style={{ fontWeight: 700, fontSize: '0.94rem', marginBottom: 12 }}>{activeId}</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>{activeId}</div>
+            {!me.ready && activeForm?.slots && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => onUpdateTactics({ lineup: computeBestLineup(me.squad, activeForm.slots) })}
+              >
+                <Sparkles size={12} color="#eb7a1c" /> Auto-Fit Best XI
+              </button>
+            )}
+          </div>
           <div className="chalk-pitch" style={{ maxWidth: 360 }}>
             <svg viewBox="0 0 100 135" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
               <g fill="none" stroke="#e4e4e7" strokeWidth="0.85">
@@ -157,23 +215,46 @@ export default function TacticsView({
                   style={{ left: `${slot.x}%`, top: `${slot.y}%`, cursor: me.ready ? 'default' : 'pointer' }}
                 >
                   <div
-                    className="chalk-circle"
+                    className={`chalk-circle ${pl ? 'filled' : ''}`}
                     style={{
-                      width: 40,
-                      height: 40,
-                      borderColor: isSel ? '#eb7a1c' : '#e4e4e7',
-                      boxShadow: isSel ? '0 0 0 3px rgba(235,122,28,0.4)' : 'none',
-                      fontSize: '0.68rem'
+                      width: 44,
+                      height: 44,
+                      borderColor: slotFitColor(pl, slot, isSel),
+                      boxShadow: isSel ? '0 0 0 3px rgba(235,122,28,0.45)' : 'none',
+                      fontSize: '0.68rem',
+                      position: 'relative',
+                      overflow: 'visible'
                     }}
                   >
-                    <span>{slot.role === 'CAM' ? 'AM' : slot.role}</span>
+                    {pl?.photo ? (
+                      <img src={pl.photo} alt={pl.shortName} style={{ borderRadius: '50%' }} />
+                    ) : (
+                      <span>{slot.role === 'CAM' ? 'AM' : slot.role}</span>
+                    )}
+                    <span
+                      style={{
+                        position: 'absolute',
+                        bottom: -5,
+                        right: -5,
+                        background: '#0e0e11',
+                        border: `1px solid ${slotFitColor(pl, slot, isSel)}`,
+                        color: '#fff',
+                        fontSize: '0.52rem',
+                        fontWeight: 800,
+                        padding: '0 4px',
+                        borderRadius: 4,
+                        lineHeight: 1.35
+                      }}
+                    >
+                      {slot.role === 'CAM' ? 'AM' : slot.role}
+                    </span>
                   </div>
-                  <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#fff', marginTop: 2, textShadow: '0 1px 4px #000', maxWidth: 68, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#fff', marginTop: 4, background: 'rgba(12,12,14,0.88)', padding: '1px 5px', borderRadius: 4, maxWidth: 76, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {pl ? pl.shortName : 'Empty'}
                   </span>
                   {roleStr && (
-                    <span style={{ fontSize: '0.56rem', color: '#a1a1aa', textShadow: '0 1px 3px #000' }}>
-                      {roleStr}
+                    <span style={{ fontSize: '0.55rem', color: '#e4e4e7', background: 'rgba(12,12,14,0.84)', padding: '0 4px', borderRadius: 3, marginTop: 1 }}>
+                      {roleStr}{pl?.ovr ? ` · ${pl.ovr}` : ''}
                     </span>
                   )}
                 </button>
@@ -198,8 +279,8 @@ export default function TacticsView({
             <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--orange)' }}>Selected role</div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
               {selPlayer
-                ? `${selPlayer.name} (${selPlayer.role}) placed at ${selSlotObj?.role}`
-                : 'Select a pitch position to review or swap players.'}
+                ? `${selPlayer.name} (${selPlayer.role}${selPlayer.ovr ? ` · ${selPlayer.ovr}` : ''}) at ${selSlotObj?.role} — ${fitText(selPlayer, selSlotObj)}`
+                : 'Select a pitch position to review or swap players. Green ring = natural role fit.'}
             </div>
           </div>
         </div>

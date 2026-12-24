@@ -258,6 +258,12 @@ io.on('connection', (socket) => {
     roomManager.setReviewReady(room, manager, payload?.ready !== false);
   });
 
+  socket.on('sendChat', (payload) => {
+    const { room, manager } = getContext();
+    if (!room || !manager) return;
+    roomManager.addChatMessage(room, manager, payload?.text);
+  });
+
   socket.on('rematch', () => {
     const { room, manager } = getContext();
     if (!room || !manager?.isHost) return;

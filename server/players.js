@@ -244,7 +244,7 @@ export const PLAYERS = [
   p('fwd-cantona', 'Éric Cantona', 'Cantona', 'Man Utd Icon', ['#DA291C', '#FFFFFF'], 'FR', 7, 'FWD', 'ST', ['CAM'], 'legend', ['epl', 'ligue1'], 91, [81, 89, 86, 89, 48, 88], 'King Éric', S1),
   p('fwd-rib', 'Franck Ribéry', 'Ribéry', 'Bayern Icon', ['#DC052D', '#FFFFFF'], 'FR', 7, 'FWD', 'LW', ['LM', 'RW'], 'legend', ['bundesliga', 'ucl', 'ligue1', 'seriea'], 91, [93, 84, 88, 90, 44, 72], 'Kaiser Franck', S1),
   p('fwd-robben', 'Arjen Robben', 'Robben', 'Bayern Icon', ['#DC052D', '#FFFFFF'], 'NL', 10, 'FWD', 'RW', ['RM', 'LW'], 'legend', ['bundesliga', 'epl', 'laliga', 'ucl', 'worldcup'], 92, [95, 91, 85, 84, 38, 72], 'Le Cut Inside', S9),
-  p('fwd-baggio', 'Roberto Baggio', 'Baggio', 'Italy Icon', ['#1D4ED8', '#FFFFFF'], 'IT', 10, 'FWD', 'CAM', ['ST', 'LW'], 'legend', ['seriea', 'worldcup'], 94, [87, 92, 92, 95, 38, 72], 'Divine Ponytail', S12),
+  p('fwd-baggio', 'Roberto Baggio', 'Baggio', 'Italy Icon', ['#1D4ED8', '#FFFFFF'], 'IT', 10, 'MID', 'CAM', ['ST', 'LW'], 'legend', ['seriea', 'worldcup'], 94, [87, 92, 92, 95, 38, 72], 'Divine Ponytail', S12),
   p('fwd-socrates', 'Sócrates', 'Sócrates', 'Corinthians Icon', ['#111827', '#FFFFFF'], 'BR', 8, 'MID', 'CAM', ['CM', 'ST'], 'legend', ['southamerica', 'worldcup'], 91, [78, 86, 92, 94, 56, 82], 'Doctor Socrates', S8)
 ];
 

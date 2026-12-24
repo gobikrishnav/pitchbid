@@ -288,7 +288,7 @@ export function simulateMatch(teamA, teamB, opts = {}) {
         `rips a rocket from outside the area`
       ];
       const flavor = finishFlavors[Math.floor(rng() * finishFlavors.length)];
-      scorers.push({ side, playerId: scorer.id, name: scorer.shortName, teamName: team.name, minute, assister: assister?.shortName || null });
+      scorers.push({ side, playerId: scorer.id, name: scorer.shortName, teamName: team.name, minute, assister: assister?.shortName || null, assisterId: assister?.id || null });
       events.push({
         minute,
         type: 'goal',
@@ -430,25 +430,43 @@ export function simulateMatch(teamA, teamB, opts = {}) {
 
   events.sort((x, y) => x.minute - y.minute);
 
-  // Pick MVP
+  // Pick MVP with real player ID & photo lookup
   const allGoalCounts = {};
   scorers.forEach((sc) => {
-    allGoalCounts[sc.name] = (allGoalCounts[sc.name] || 0) + 1;
+    allGoalCounts[sc.playerId] = (allGoalCounts[sc.playerId] || 0) + 1;
   });
   let mvp = null;
   const topScorerEntry = Object.entries(allGoalCounts).sort((x, y) => y[1] - x[1])[0];
   if (topScorerEntry) {
-    mvp = { name: topScorerEntry[0], reason: `${topScorerEntry[1]} goal${topScorerEntry[1] > 1 ? 's' : ''}`, rating: Number((8.1 + Math.min(1.8, topScorerEntry[1] * 0.55) + rng() * 0.3).toFixed(1)) };
+    const pl = PLAYERS.find((x) => x.id === topScorerEntry[0]);
+    mvp = {
+      id: topScorerEntry[0],
+      name: pl?.shortName || 'Star',
+      fullName: pl?.name || 'Star',
+      photo: pl?.photo || null,
+      reason: `${topScorerEntry[1]} goal${topScorerEntry[1] > 1 ? 's' : ''}`,
+      rating: Number((8.1 + Math.min(1.8, topScorerEntry[1] * 0.55) + rng() * 0.3).toFixed(1))
+    };
   } else {
     const winAnalysis = winner === 'B' ? b : a;
     const gk = winAnalysis.slots.find((x) => x.slot.pos === 'GK')?.player;
-    mvp = { name: gk?.shortName || 'Captain', reason: 'Clean sheet wall', rating: Number((8.2 + rng() * 0.7).toFixed(1)) };
+    mvp = {
+      id: gk?.id || null,
+      name: gk?.shortName || 'Captain',
+      fullName: gk?.name || 'Captain',
+      photo: gk?.photo || null,
+      reason: 'Clean sheet wall',
+      rating: Number((8.2 + rng() * 0.7).toFixed(1))
+    };
   }
 
   const shotsA = Math.max(goalsA + 2, Math.round(xgA * 7.2 + rng() * 4));
   const shotsB = Math.max(goalsB + 2, Math.round(xgB * 7.2 + rng() * 4));
-  const sotA = Math.max(goalsA, Math.min(shotsA, Math.round(shotsA * (0.36 + rng() * 0.16))));
-  const sotB = Math.max(goalsB, Math.min(shotsB, Math.round(shotsB * (0.36 + rng() * 0.16))));
+  const sotA = Math.max(goalsA, Math.min(shotsA, Math.round(shotsA * (0.38 + rng() * 0.16))));
+  const sotB = Math.max(goalsB, Math.min(shotsB, Math.round(shotsB * (0.38 + rng() * 0.16))));
+  // Mathematically exact goalkeeper saves = opponent shots on target - opponent goals
+  savesA = Math.max(0, sotB - goalsB);
+  savesB = Math.max(0, sotA - goalsA);
 
   // Build momentum timeline (10 segments of 9 min)
   const momentum = Array.from({ length: 10 }, (_, idx) => {
@@ -524,8 +542,8 @@ export function runTournament(managers, format = 'league-ko') {
       prev.goals++;
       bootMap.set(sc.playerId, prev);
       if (sc.assister) {
-        const ak = `${sc.assister}|${sc.teamName}`;
-        const prevA = assistMap.get(ak) || { name: sc.assister, teamName: sc.teamName, assists: 0 };
+        const ak = `${sc.assisterId || sc.assister}|${sc.teamName}`;
+        const prevA = assistMap.get(ak) || { id: sc.assisterId || null, name: sc.assister, teamName: sc.teamName, assists: 0 };
         prevA.assists++;
         assistMap.set(ak, prevA);
       }
@@ -568,7 +586,7 @@ export function runTournament(managers, format = 'league-ko') {
   const knockouts = [];
   let championId = standings[0]?.id;
 
-  if (format === 'league-ko' || format === 'double-ko') {
+  if (format === 'league-ko' || format === 'double-ko' || format === 'double') {
     const byId = new Map(managers.map((m) => [m.id, m]));
     if (standings.length >= 4) {
       const sf1 = simulateMatch(byId.get(standings[0].id), byId.get(standings[3].id), { knockout: true, roundLabel: 'Semifinal 1' });
@@ -584,15 +602,53 @@ export function runTournament(managers, format = 'league-ko') {
       knockouts.push(final);
       championId = final.winnerId;
     }
+  } else if (format === 'league-final' && standings.length >= 2) {
+    const byId = new Map(managers.map((m) => [m.id, m]));
+    const final = simulateMatch(byId.get(standings[0].id), byId.get(standings[1].id), { knockout: true, roundLabel: 'Grand Final' });
+    trackScorers(final);
+    knockouts.push(final);
+    championId = final.winnerId;
   }
 
-  const goldenBoot = [...bootMap.values()].sort((a, b) => b.goals - a.goals).slice(0, 6);
-  const topAssists = [...assistMap.values()].sort((a, b) => b.assists - a.assists).slice(0, 6);
+  const goldenBoot = [...bootMap.values()]
+    .map((g) => {
+      const pl = PLAYERS.find((x) => x.id === g.id);
+      return { ...g, photo: pl?.photo || null, role: pl?.role || 'FWD', ovr: pl?.ovr || null };
+    })
+    .sort((a, b) => b.goals - a.goals)
+    .slice(0, 6);
+  const topAssists = [...assistMap.values()]
+    .map((a) => {
+      const pl = (a.id && PLAYERS.find((x) => x.id === a.id)) || PLAYERS.find((x) => x.shortName === a.name);
+      return { ...a, photo: pl?.photo || null, role: pl?.role || 'MID' };
+    })
+    .sort((a, b) => b.assists - a.assists)
+    .slice(0, 6);
   const possLeader = [...possAgg.values()].map((x) => ({ name: x.name, avg: Math.round(x.sum / Math.max(1, x.n)) })).sort((a, b) => b.avg - a.avg)[0] || null;
   const mostGoals = [...standings].sort((a, b) => b.gf - a.gf)[0] || null;
   const fewestConceded = [...standings].sort((a, b) => a.ga - b.ga)[0] || null;
   const mostSaves = [...saveAgg.values()].sort((a, b) => b.saves - a.saves)[0] || null;
   const champion = managers.find((m) => m.id === championId) || managers[0];
+
+  // Tournament MVP: top star from champion squad or overall top goalscorer
+  const champAnalysis = analyzeSquad(champion.squad, champion.lineup, champion.formation, champion.mentality, champion.style);
+  const champBest = [...(champion.squad || [])].sort((a, b) => b.ovr - a.ovr)[0];
+  const mvpGoalEntry = goldenBoot.find((g) => g.teamName === champion.name) || goldenBoot[0];
+  const mvpPlayer = (mvpGoalEntry && PLAYERS.find((x) => x.id === mvpGoalEntry.id)) || champBest || null;
+  const tournamentMvp = mvpPlayer
+    ? {
+        id: mvpPlayer.id,
+        name: mvpPlayer.name,
+        shortName: mvpPlayer.shortName,
+        photo: mvpPlayer.photo,
+        ovr: mvpPlayer.ovr,
+        role: mvpPlayer.role,
+        teamName: champion.name,
+        goals: goldenBoot.find((g) => g.id === mvpPlayer.id)?.goals || 0,
+        rating: Number(Math.min(9.9, 8.3 + (mvpPlayer.ovr - 80) * 0.05 + (goldenBoot.find((g) => g.id === mvpPlayer.id)?.goals || 0) * 0.25).toFixed(1))
+      }
+    : null;
+  const champGk = champAnalysis.slots.find((x) => x.slot.pos === 'GK')?.player || null;
 
   return {
     format,
@@ -601,6 +657,8 @@ export function runTournament(managers, format = 'league-ko') {
     knockouts,
     goldenBoot,
     topAssists,
+    tournamentMvp,
+    bestKeeper: champGk ? { id: champGk.id, name: champGk.name, photo: champGk.photo, ovr: champGk.ovr, teamName: champion.name, saves: saveAgg.get(champion.id)?.saves || 0 } : null,
     leaders: {
       possession: possLeader,
       mostGoals: mostGoals ? { name: mostGoals.name, val: mostGoals.gf } : null,
@@ -608,7 +666,7 @@ export function runTournament(managers, format = 'league-ko') {
       bestForm: standings[0] ? { name: standings[0].name, form: standings[0].form } : null,
       mostSaves: mostSaves ? { name: mostSaves.name, val: mostSaves.saves } : null
     },
-    champion: { id: champion.id, name: champion.name, color: champion.color }
+    champion: { id: champion.id, name: champion.name, color: champion.color, ovr: champAnalysis.overall, formation: champion.formation }
   };
 }
 

@@ -247,6 +247,7 @@ export default function App() {
             onPass={() => socket.emit('pass')}
             onTogglePause={() => socket.emit('togglePause')}
             onSkipLot={() => socket.emit('skipLot')}
+            onSendChat={(text) => socket.emit('sendChat', { text })}
             onLeave={leaveRoom}
           />
         )}
@@ -278,6 +279,7 @@ export default function App() {
           <ResultsView
             room={room}
             myId={myId}
+            meta={meta}
             onRematch={() => socket.emit('rematch')}
           />
         )}

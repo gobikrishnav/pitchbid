@@ -868,6 +868,61 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; f
 .toast { position: fixed; bottom: 20px; right: 20px; z-index: 120; padding: 10px 16px; border-radius: 6px; background: #18181b; border: 1px solid var(--orange); color: var(--text); font-weight: 600; font-size: 0.84rem; }
 .toast.error { border-color: #dc2626; color: #fecaca; background: #261212; }
 
+/* ─── Animated Champion Podium & Stats Graphs ─── */
+@keyframes trophyFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-5px) scale(1.04); }
+}
+@keyframes confettiFall {
+  0% { transform: translateY(-16px) rotate(0deg); opacity: 0; }
+  15% { opacity: 0.95; }
+  100% { transform: translateY(230px) rotate(320deg); opacity: 0; }
+}
+@keyframes celebrationGlow {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(235,122,28,0.45), 0 14px 36px rgba(235,122,28,0.14); }
+  50% { box-shadow: 0 0 0 1.5px rgba(250,204,21,0.75), 0 18px 46px rgba(235,122,28,0.28); }
+}
+.champion-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1.5px solid #eb7a1c;
+  background: radial-gradient(circle at 20% 20%, rgba(235,122,28,0.22), transparent 48%), linear-gradient(135deg, #1b130b 0%, #111114 55%, #19140e 100%);
+  padding: 20px 22px;
+  animation: celebrationGlow 2.8s ease-in-out infinite;
+}
+.confetti-piece {
+  position: absolute;
+  top: -12px;
+  width: 7px;
+  height: 12px;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: confettiFall linear infinite;
+}
+.trophy-float { animation: trophyFloat 2.6s ease-in-out infinite; }
+.momentum-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 5px;
+  height: 82px;
+  align-items: center;
+  position: relative;
+  padding: 6px 4px;
+  background: #0d0d10;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.momentum-axis {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 50%;
+  height: 1px;
+  background: #2f2f37;
+  pointer-events: none;
+}
+
 @media (max-width: 1120px) {
   .lobby-grid, .live-auction-outer, .home-hero, .form-select-grid { grid-template-columns: 1fr; }
   .auction-3col { grid-template-columns: 1fr; }
