@@ -113,6 +113,51 @@ export class RoomManager {
     return rooms.get(String(code || '').toUpperCase().trim()) || null;
   }
 
+  getPublicRooms() {
+    const out = [];
+    for (const room of rooms.values()) {
+      if (room.phase === 'lobby' && room.settings.visibility === 'public' && room.managers.length < room.settings.capacity) {
+        const host = room.managers.find((m) => m.isHost) || room.managers[0];
+        out.push({
+          code: room.code,
+          hostName: host?.name || 'Host',
+          count: room.managers.length,
+          capacity: room.settings.capacity,
+          pool: room.settings.pool,
+          era: room.settings.era,
+          mode: room.settings.mode,
+          budget: room.settings.budget
+        });
+      }
+    }
+    return out.slice(0, 8);
+  }
+
+  leaveManager(room, managerId) {
+    if (!room || !managerId) return;
+    const idx = room.managers.findIndex((m) => m.id === managerId);
+    if (idx < 0) return;
+    const leaving = room.managers[idx];
+    if (room.phase === 'lobby') {
+      room.managers.splice(idx, 1);
+      if (room.managers.filter((m) => !m.isBot).length === 0) {
+        this.clearTimers(room);
+        rooms.delete(room.code);
+        return;
+      }
+      if (leaving.isHost) {
+        const nextHost = room.managers.find((m) => !m.isBot);
+        if (nextHost) nextHost.isHost = true;
+      }
+      this.pushFeed(room, `${leaving.name} left the lobby.`);
+    } else {
+      leaving.connected = false;
+      this.pushFeed(room, `${leaving.name} disconnected.`);
+    }
+    room.updatedAt = Date.now();
+    this.broadcast(room);
+  }
+
   createRoom({ hostSocketId, name, color, formation, settings }) {
     const code = generateRoomCode();
     const safeColor = TEAM_COLORS.find((c) => c.hex === color)?.hex || TEAM_COLORS[0].hex;
@@ -274,9 +319,18 @@ export class RoomManager {
     room.poolQueue = { GK: [], DEF: [], MID: [], FWD: [] };
     for (const pos of POSITION_ORDER) {
       const subset = base.filter((p) => p.pos === pos);
-      const fallback = subset.length >= 4 ? subset : filterPlayers('global', 'mixed').filter((p) => p.pos === pos);
-      // Put a lively mix so early waves feel dramatic
-      room.poolQueue[pos] = shuffle(fallback);
+      const source = subset.length >= 4 ? subset : filterPlayers('global', 'mixed').filter((p) => p.pos === pos);
+      const elite = shuffle(source.filter((p) => p.ovr >= 88));
+      const core = shuffle(source.filter((p) => p.ovr >= 80 && p.ovr < 88));
+      const bargain = shuffle(source.filter((p) => p.ovr < 80));
+      const mixed = [];
+      const maxLen = Math.max(elite.length, core.length, bargain.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (elite[i]) mixed.push(elite[i]);
+        if (core[i]) mixed.push(core[i]);
+        if (bargain[i]) mixed.push(bargain[i]);
+      }
+      room.poolQueue[pos] = mixed;
     }
   }
 
@@ -320,9 +374,10 @@ export class RoomManager {
     return { ok: true };
   }
 
-  setFormationReady(room, manager, { formation, ready }) {
+  setFormationReady(room, manager, { formation, mentality, ready }) {
     if (room.phase !== 'formation') return;
     if (formation && FORMATIONS[formation]) manager.formation = formation;
+    if (mentality && ['cautious', 'balanced', 'aggressive'].includes(mentality)) manager.mentality = mentality;
     if (typeof ready === 'boolean') manager.ready = ready;
     room.updatedAt = Date.now();
     if (room.managers.every((m) => m.ready)) {
@@ -380,6 +435,7 @@ export class RoomManager {
       currentBid: 0,
       highestBidderId: null,
       highestBidderName: null,
+      sealedBids: {},
       timeLeft: room.settings.timerSec,
       eligibleIds,
       passedIds: [],
@@ -427,16 +483,40 @@ export class RoomManager {
     if (room.phase !== 'auction' || !lot || lot.sold || room.paused) return { error: 'No active lot.' };
     if (!lot.eligibleIds.includes(manager.id)) return { error: `Your ${lot.pos} quota is already filled.` };
     const bid = Math.floor(Number(amount));
-    const minBid = lot.currentBid + 1;
+    const isSilent = room.settings.auctionMode === 'silent';
+    const prevMine = lot.sealedBids?.[manager.id] || 0;
+    const minBid = isSilent ? prevMine + 1 : lot.currentBid + 1;
     const maxBid = maxAllowedBid(manager);
     if (!Number.isFinite(bid) || bid < minBid) return { error: `Bid must be at least ${minBid}.` };
     if (bid > maxBid) return { error: `Max allowed bid is $${maxBid} (reserve $1 per remaining slot).` };
 
+    lot.sealedBids[manager.id] = bid;
+    manager.lastBid = bid;
+    lot.passedIds = lot.passedIds.filter((id) => id !== manager.id);
+
+    if (isSilent) {
+      const top = Object.entries(lot.sealedBids).sort((a, b) => b[1] - a[1])[0];
+      if (top) {
+        const winMgr = room.managers.find((x) => x.id === top[0]);
+        lot.currentBid = top[1];
+        lot.highestBidderId = winMgr?.id || null;
+        lot.highestBidderName = winMgr?.name || null;
+      }
+      room.updatedAt = Date.now();
+      this.pushFeed(room, `${manager.name} placed a sealed bid.`, 'bid');
+      const allActed = lot.eligibleIds.every((id) => lot.sealedBids[id] > 0 || lot.passedIds.includes(id));
+      if (allActed) {
+        this.finalizeLot(room);
+        return { ok: true, instantWin: true };
+      }
+      this.scheduleBotBids(room);
+      this.broadcast(room);
+      return { ok: true };
+    }
+
     lot.currentBid = bid;
     lot.highestBidderId = manager.id;
     lot.highestBidderName = manager.name;
-    manager.lastBid = bid;
-    lot.passedIds = lot.passedIds.filter((id) => id !== manager.id);
     lot.timeLeft = room.settings.timerSec;
     room.updatedAt = Date.now();
     this.pushFeed(room, `${manager.name} bid $${bid} on ${lot.player.shortName}`, 'bid');
@@ -760,9 +840,14 @@ export class RoomManager {
       };
     };
 
+    const hideSilent = room.phase === 'auction' && room.settings.auctionMode === 'silent' && room.currentLot && !room.currentLot.sold;
     const currentLot = room.currentLot
       ? {
           ...room.currentLot,
+          currentBid: hideSilent ? 0 : room.currentLot.currentBid,
+          highestBidderId: hideSilent ? null : room.currentLot.highestBidderId,
+          highestBidderName: hideSilent ? null : room.currentLot.highestBidderName,
+          sealedCount: Object.keys(room.currentLot.sealedBids || {}).length,
           player: redactPlayer(room.currentLot.player, room.currentLot.revealed)
         }
       : null;
@@ -797,7 +882,7 @@ export class RoomManager {
           mentality: m.mentality,
           style: m.style,
           budget: m.budget,
-          lastBid: m.lastBid || 0,
+          lastBid: hideSilent && m.socketId ? (room.currentLot.sealedBids?.[m.id] || 0) : hideSilent ? 0 : (m.lastBid || 0),
           maxBid: maxAllowedBid(m),
           counts,
           quota,

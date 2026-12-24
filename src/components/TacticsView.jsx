@@ -156,10 +156,10 @@ export default function TacticsView({
           <div style={{ marginTop: 18 }}>
             <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Formation variant</div>
             <div className="seg-group">
-              <button type="button" className={`seg-btn ${variant === 'attacking' ? 'active-outline' : ''}`} onClick={() => setVariant('attacking')}>
+              <button type="button" disabled={me.ready} className={`seg-btn ${variant === 'attacking' ? 'active-outline' : ''}`} onClick={() => { setVariant('attacking'); onUpdateTactics({ mentality: 'aggressive' }); }}>
                 Attacking
               </button>
-              <button type="button" className={`seg-btn ${variant === 'holding' ? 'active-outline' : ''}`} onClick={() => setVariant('holding')}>
+              <button type="button" disabled={me.ready} className={`seg-btn ${variant === 'holding' ? 'active-outline' : ''}`} onClick={() => { setVariant('holding'); onUpdateTactics({ mentality: 'cautious' }); }}>
                 Holding
               </button>
             </div>

@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { EXTRA_PLAYER_DEFS } from './extraPlayers.js';
+import { DIVERSE_PLAYER_DEFS } from './diversePlayers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -249,22 +250,23 @@ export const PLAYERS = [
 ];
 
 // Merge the massive expansion safely (deduplicating by id and normalized name+pos)
+const _mergedDefs = [...EXTRA_PLAYER_DEFS, ...DIVERSE_PLAYER_DEFS];
 const _seenIds = new Set(PLAYERS.map((x) => x.id));
 const _seenNames = new Set(PLAYERS.map((x) => `${x.name.toLowerCase()}|${x.pos}`));
 const _portraitPresets = [S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12];
-for (let i = 0; i < EXTRA_PLAYER_DEFS.length; i++) {
-  const ex = EXTRA_PLAYER_DEFS[i];
+for (let i = 0; i < _mergedDefs.length; i++) {
+  const ex = _mergedDefs[i];
   const key = `${ex.name.toLowerCase()}|${ex.pos}`;
   if (_seenIds.has(ex.id) || _seenNames.has(key)) continue;
   _seenIds.add(ex.id);
   _seenNames.add(key);
-  PLAYERS.push(
-    p(
-      ex.id, ex.name, ex.shortName, ex.club, ex.clubColors, ex.nation, ex.number,
-      ex.pos, ex.role, ex.altRoles, ex.era, ex.pools, ex.ovr, ex.attrs, ex.tag,
-      _portraitPresets[i % _portraitPresets.length]
-    )
+  const pl = p(
+    ex.id, ex.name, ex.shortName, ex.club, ex.clubColors, ex.nation, ex.number,
+    ex.pos, ex.role, ex.altRoles, ex.era, ex.pools, ex.ovr, ex.attrs, ex.tag,
+    _portraitPresets[i % _portraitPresets.length]
   );
+  if (ex.wikiTitle) pl.wikiTitle = ex.wikiTitle;
+  PLAYERS.push(pl);
 }
 
 export function filterPlayers(pool = 'global', era = 'mixed') {

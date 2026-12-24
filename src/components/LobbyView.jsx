@@ -289,7 +289,9 @@ export default function LobbyView({
                 </button>
               </div>
               <div style={{ fontSize: '0.68rem', color: 'var(--text-dim)', marginTop: 5 }}>
-                Only people with your code or link can join.
+                {room.settings.visibility === 'public'
+                  ? 'Listed publicly — any player on Home can join with one click.'
+                  : 'Only people with your code or link can join.'}
               </div>
             </div>
 
@@ -372,7 +374,7 @@ export default function LobbyView({
               <div>
                 <div style={{ fontWeight: 700, color: 'var(--text)' }}>Included competitions</div>
                 <div style={{ color: 'var(--text-dim)', fontSize: '0.7rem' }}>
-                  {meta?.playerCount || 740} real players with verified photos
+                  {meta?.playerCount || 900}+ real players with verified photos (OVR 65–98)
                 </div>
               </div>
               <span style={{ color: 'var(--orange)', fontWeight: 700 }}>9 pools</span>

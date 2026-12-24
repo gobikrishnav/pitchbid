@@ -32,6 +32,10 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'pitchbid', players: PLAYERS.length, time: new Date().toISOString() });
 });
 
+app.get('/api/rooms', (_req, res) => {
+  res.json({ rooms: roomManager.getPublicRooms() });
+});
+
 app.get('/api/meta', (_req, res) => {
   res.json({
     pools: POOLS,
@@ -45,12 +49,15 @@ app.get('/api/meta', (_req, res) => {
 });
 
 app.get('/api/players', (req, res) => {
-  const { pool = 'global', era = 'mixed', pos = 'ALL', q = '' } = req.query;
+  const { pool = 'global', era = 'mixed', pos = 'ALL', tier = 'all', q = '' } = req.query;
   const query = String(q).trim().toLowerCase();
   const list = PLAYERS.filter((pl) => {
     if (pool !== 'global' && !pl.pools.includes(pool)) return false;
     if (era !== 'mixed' && pl.era !== era) return false;
     if (pos !== 'ALL' && pl.pos !== pos) return false;
+    if (tier === '90+' && pl.ovr < 90) return false;
+    if (tier === '80-89' && (pl.ovr < 80 || pl.ovr > 89)) return false;
+    if (tier === '65-79' && pl.ovr >= 80) return false;
     if (query && !(`${pl.name} ${pl.club} ${pl.nation} ${pl.role} ${pl.tag}`.toLowerCase().includes(query))) return false;
     return true;
   }).sort((a, b) => b.ovr - a.ovr);
@@ -268,6 +275,15 @@ io.on('connection', (socket) => {
     const { room, manager } = getContext();
     if (!room || !manager?.isHost) return;
     roomManager.rematch(room);
+  });
+
+  socket.on('leaveRoom', () => {
+    const { room, manager } = getContext();
+    socketMeta.delete(socket.id);
+    if (room && manager) {
+      socket.leave(room.code);
+      roomManager.leaveManager(room, manager.id);
+    }
   });
 
   socket.on('disconnect', () => {

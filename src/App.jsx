@@ -128,6 +128,7 @@ export default function App() {
   };
 
   const leaveRoom = () => {
+    getSocket().emit('leaveRoom');
     setRoom(null);
     setMyId(null);
     setView('home');

@@ -135,15 +135,23 @@ export default function FormationSelectView({
             <div className="seg-group">
               <button
                 type="button"
+                disabled={me?.ready}
                 className={`seg-btn ${variant === 'attacking' ? 'active-outline' : ''}`}
-                onClick={() => setVariant('attacking')}
+                onClick={() => {
+                  setVariant('attacking');
+                  onSetReady({ formation: activeId, mentality: 'aggressive' });
+                }}
               >
                 Attacking
               </button>
               <button
                 type="button"
+                disabled={me?.ready}
                 className={`seg-btn ${variant === 'holding' ? 'active-outline' : ''}`}
-                onClick={() => setVariant('holding')}
+                onClick={() => {
+                  setVariant('holding');
+                  onSetReady({ formation: activeId, mentality: 'cautious' });
+                }}
               >
                 Holding
               </button>
@@ -203,7 +211,7 @@ export default function FormationSelectView({
           <button
             className={`btn btn-lg ${me?.ready ? 'btn-secondary' : 'btn-primary'}`}
             style={{ minWidth: 168, letterSpacing: '0.04em' }}
-            onClick={() => onSetReady({ formation: activeId, ready: !me?.ready })}
+            onClick={() => onSetReady({ formation: activeId, mentality: variant === 'attacking' ? 'aggressive' : 'cautious', ready: !me?.ready })}
           >
             {me?.ready ? 'READY ✓ (UNDO)' : "I'M READY"}
           </button>

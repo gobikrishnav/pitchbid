@@ -315,7 +315,7 @@ async function main() {
     const slice = todo.slice(i, i + batchSize);
     const titleFor = new Map();
     const titles = slice.map((pl) => {
-      const t = TITLE_OVERRIDES[pl.id] || pl.name;
+      const t = TITLE_OVERRIDES[pl.id] || pl.wikiTitle || pl.name;
       titleFor.set(pl.id, t);
       return t;
     });

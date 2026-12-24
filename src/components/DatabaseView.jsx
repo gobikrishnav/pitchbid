@@ -17,6 +17,7 @@ export default function DatabaseView({ meta }) {
   const [pool, setPool] = useState('global');
   const [era, setEra] = useState('mixed');
   const [pos, setPos] = useState('ALL');
+  const [tier, setTier] = useState('all');
   const [q, setQ] = useState('');
   const [blindPreview, setBlindPreview] = useState(false);
   const [compare, setCompare] = useState([]);
@@ -25,10 +26,10 @@ export default function DatabaseView({ meta }) {
 
   useEffect(() => {
     setLimit(60);
-  }, [pool, era, pos, q]);
+  }, [pool, era, pos, tier, q]);
 
   useEffect(() => {
-    const params = new URLSearchParams({ pool, era, pos, q });
+    const params = new URLSearchParams({ pool, era, pos, tier, q });
     setLoading(true);
     fetch(`/api/players?${params.toString()}`)
       .then((r) => r.json())
@@ -37,7 +38,7 @@ export default function DatabaseView({ meta }) {
         setLoading(false);
       })
       .catch(() => setLoading(false));
-  }, [pool, era, pos, q]);
+  }, [pool, era, pos, tier, q]);
 
   const toggleCompare = (pl) => {
     if (compare.some((x) => x.id === pl.id)) {
@@ -99,6 +100,15 @@ export default function DatabaseView({ meta }) {
               </button>
             ))}
           </div>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)', marginRight: 4 }}>Rating level:</span>
+          {[['all', 'All (65–98)'], ['90+', '90–98 Icons'], ['80-89', '80–89 Stars'], ['65-79', '65–79 Gems & Depth']].map(([val, lbl]) => (
+            <button key={val} type="button" className={`chip ${tier === val ? 'active' : ''}`} onClick={() => setTier(val)}>
+              {lbl}
+            </button>
+          ))}
         </div>
       </div>
 

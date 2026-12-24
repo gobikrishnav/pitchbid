@@ -53,13 +53,16 @@ export default function AuctionView({
   const prevBidRef = useRef(0);
   const prevSoldRef = useRef(false);
 
-  const minBid = (lot?.currentBid || 0) + 1;
+  const isSilent = room.settings.auctionMode === 'silent' && lot && !lot.sold;
+  const mySealed = lot?.sealedBids?.[myId] || 0;
+  const bidBase = isSilent ? mySealed : (lot?.currentBid || 0);
+  const minBid = bidBase + 1;
   const maxBid = me?.maxBid ?? 0;
   const eligible = Boolean(lot && me && lot.eligibleIds.includes(me.id));
-  const isLeading = Boolean(lot && me && lot.highestBidderId === me.id);
+  const isLeading = Boolean(!isSilent && lot && me && lot.highestBidderId === me.id);
   const hasPassed = Boolean(lot && me && lot.passedIds.includes(me.id));
   const showOvr = Boolean(lot && (room.settings.mode === 'rated' || lot.revealed) && lot.player?.ovr !== null);
-  const leadingMgr = room.managers.find((m) => m.id === lot?.highestBidderId) || null;
+  const leadingMgr = !isSilent ? (room.managers.find((m) => m.id === lot?.highestBidderId) || null) : null;
   const labelInfo = POS_LABEL[lot?.pos] || { pill: 'AUCTION LIVE', sub: '' };
 
   const rivalMax = Math.max(
@@ -92,6 +95,20 @@ export default function AuctionView({
       sfx.tick(timeLeft === 1);
     }
   }, [timeLeft, lot?.sold, room.paused]);
+
+  // Keyboard shortcuts 1 (+$1), 2 (+$5), 3 (+$10), 4 (Pass)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      if (!eligible || lot?.sold || isLeading || room.paused) return;
+      if (e.key === '1' && bidBase + 1 <= maxBid) onBid(bidBase + 1);
+      else if (e.key === '2' && bidBase + 5 <= maxBid) onBid(bidBase + 5);
+      else if (e.key === '3' && bidBase + 10 <= maxBid) onBid(bidBase + 10);
+      else if (e.key === '4' && !hasPassed) onPass();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [eligible, lot?.sold, isLeading, room.paused, bidBase, maxBid, hasPassed, onBid, onPass]);
 
   // Split managers across left and right wings (matching Screenshots 2 & 3!)
   const leftMgrs = room.managers.filter((_, i) => i % 2 === 0);
@@ -293,11 +310,11 @@ export default function AuctionView({
                       </div>
 
                       <div>
-                        <div className="lot-split-price" style={{ color: lot.currentBid > 0 || lot.sold ? '#eb7a1c' : '#8e8e95' }}>
-                          ${lot.sold ? lot.soldPrice : lot.currentBid}
+                        <div className="lot-split-price" style={{ color: isSilent || lot.currentBid > 0 || lot.sold ? '#eb7a1c' : '#8e8e95' }}>
+                          {isSilent ? `$${mySealed || 0}` : `$${lot.sold ? lot.soldPrice : lot.currentBid}`}
                         </div>
                         <div style={{ fontSize: '0.78rem', color: '#d4d4d8', marginTop: 2 }}>
-                          Current bid
+                          {isSilent ? `Your sealed bid (${lot.sealedCount || 0} bids placed)` : 'Current bid'}
                         </div>
                         <div style={{ height: 1, background: 'rgba(255,255,255,0.16)', margin: '10px 0 8px' }} />
                         <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#f4f4f6' }}>
@@ -358,7 +375,7 @@ export default function AuctionView({
               </div>
 
               {[1, 5, 10].map((inc) => {
-                const target = (lot?.currentBid || 0) + inc;
+                const target = bidBase + inc;
                 return (
                   <button
                     key={inc}

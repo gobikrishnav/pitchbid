@@ -47,6 +47,7 @@ export default function HomeView({
   const [myName, setMyName] = useState(() => localStorage.getItem('pitchbid_name') || 'Gaffer');
   const [justFlipped, setJustFlipped] = useState(false);
   const [dossier, setDossier] = useState(null);
+  const [publicRooms, setPublicRooms] = useState([]);
 
   useEffect(() => {
     fetch('/api/players')
@@ -54,6 +55,10 @@ export default function HomeView({
       .then((data) => {
         setPlayerMap(new Map((data?.players || []).map((p) => [p.id, p])));
       })
+      .catch(() => {});
+    fetch('/api/rooms')
+      .then((r) => r.json())
+      .then((d) => setPublicRooms(d?.rooms || []))
       .catch(() => {});
   }, []);
 
@@ -90,7 +95,7 @@ export default function HomeView({
               <span className="live-dot" /> Live Multiplayer · No Sign-Up
             </span>
             <span className="pill" style={{ background: 'rgba(11,14,18,0.72)' }}>
-              {meta?.playerCount || 740} Real Players · 100% Real Photos
+              {meta?.playerCount || 900}+ Real Players · 100% Real Photos
             </span>
           </div>
 
@@ -113,6 +118,7 @@ export default function HomeView({
                 value={myName}
                 maxLength={18}
                 onChange={(e) => saveName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') onCreateLobby(myName, 'global'); }}
               />
               <button className="btn btn-primary" onClick={() => onCreateLobby(myName, 'global')}>
                 <Gavel size={15} /> Create Lobby
@@ -130,6 +136,7 @@ export default function HomeView({
                 maxLength={5}
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                onKeyDown={(e) => { if (e.key === 'Enter' && joinCode.trim().length >= 4) onJoinLobby(joinCode.trim(), myName); }}
               />
               <button
                 className="btn btn-secondary"
@@ -147,7 +154,7 @@ export default function HomeView({
 
           <div className="hero-stats">
             <div className="hero-stat tabular">
-              <strong>{meta?.playerCount || 740}</strong>
+              <strong>{meta?.playerCount || 900}+</strong>
               <span>Verified Photos</span>
             </div>
             <div className="hero-stat tabular">
@@ -242,13 +249,41 @@ export default function HomeView({
         </div>
       </section>
 
+      {/* ─── Open Public Lobbies (when hosts set Visibility = Public) ─── */}
+      {publicRooms.length > 0 && (
+        <section className="panel" style={{ padding: '14px 18px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <h3 style={{ fontSize: '0.94rem' }}>Open Public Lobbies</h3>
+            <span className="pill pill-emerald">{publicRooms.length} live</span>
+          </div>
+          <div className="grid-3">
+            {publicRooms.map((pr) => (
+              <button
+                key={pr.code}
+                type="button"
+                className="pool-card-rich"
+                onClick={() => onJoinLobby(pr.code, myName)}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{pr.hostName}&apos;s Room · {pr.code}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                    {pr.pool} · {pr.mode} · ${pr.budget} · {pr.count}/{pr.capacity} managers
+                  </div>
+                </div>
+                <span className="pill pill-orange">Join →</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* ─── Icons & Superstars Real-Photo Strip ─── */}
       {marqueeList.length > 0 && (
         <section className="panel" style={{ padding: '16px 20px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 style={{ fontSize: '0.96rem', letterSpacing: '0.02em' }}>Featured Stars &amp; All-Time Icons</h3>
             <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('players')}>
-              <Compass size={13} /> View All {meta?.playerCount || 740}
+              <Compass size={13} /> View All {meta?.playerCount || 'All'}
             </button>
           </div>
           <div className="marquee-strip">
